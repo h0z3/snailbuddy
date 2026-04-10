@@ -1,0 +1,38 @@
+{
+  "name": "snailbuddy",
+  "version": "0.1.0",
+  "description": "A pixel art snail that lives on your screen edges and chats with you via local LLM or Claude API",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "build": "electron-builder"
+  },
+  "keywords": ["electron", "desktop-pet", "llm", "ollama", "pixel-art"],
+  "author": "SnailBuddy",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.36.0"
+  },
+  "build": {
+    "appId": "com.snailbuddy.app",
+    "productName": "SnailBuddy",
+    "files": ["src/**/*", "assets/**/*"],
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico"
+    },
+    "mac": {
+      "target": "dmg",
+      "icon": "assets/icon.icns"
+    },
+    "linux": {
+      "target": "AppImage",
+      "icon": "assets/icon.png"
+    }
+  }
+}

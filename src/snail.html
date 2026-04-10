@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    * { margin:0; padding:0; }
+    html, body { width:100vw; height:100vh; overflow:hidden; background:transparent; }
+    #snail-canvas { position:fixed; top:0; left:0; pointer-events:none; }
+    #hitbox { position:fixed; pointer-events:all; cursor:pointer; z-index:9999; }
+
+    /* ── Tamagotchi Stats Bar ── */
+    #stats-bar {
+      position: fixed;
+      bottom: 6px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(14,11,22,0.88);
+      border: 1px solid #3D2E5A;
+      border-radius: 20px;
+      padding: 5px 14px;
+      pointer-events: all;
+      z-index: 9997;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 0 14px rgba(140,100,200,0.2);
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+    #stats-bar.visible { opacity: 1; }
+
+    .stat {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-family: 'Courier New', monospace;
+      font-size: 10px;
+      color: #8B7AA0;
+    }
+    .stat-icon { font-size: 12px; }
+    .stat-bar-wrap {
+      width: 48px;
+      height: 5px;
+      background: #1A1726;
+      border-radius: 3px;
+      overflow: hidden;
+      border: 1px solid #3D2E5A;
+    }
+    .stat-fill {
+      height: 100%;
+      border-radius: 3px;
+      transition: width 0.8s ease;
+    }
+    #fill-hunger { background: #F9C8D8; }
+    #fill-happy  { background: #A8E6CF; }
+    #fill-energy { background: #FFE4A0; }
+
+    /* action buttons */
+    .stat-divider { width:1px; height:16px; background:#3D2E5A; margin: 0 2px; }
+    .pet-btn {
+      background: none;
+      border: 1px solid #3D2E5A;
+      border-radius: 8px;
+      padding: 3px 8px;
+      color: #8B7AA0;
+      font-family: 'Courier New', monospace;
+      font-size: 10px;
+      cursor: pointer;
+      transition: all 0.2s;
+      pointer-events: all;
+    }
+    .pet-btn:hover { border-color: #D4A0E8; color: #D4A0E8; box-shadow: 0 0 6px rgba(212,160,232,0.3); }
+    .pet-btn:active { transform: scale(0.95); }
+
+    #speech-bubble {
+      position: fixed;
+      max-width: 200px;
+      background: #1A1726;
+      border: 1.5px solid #8B6FC0;
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-family: 'JetBrains Mono', 'Courier New', monospace;
+      font-size: 11px;
+      color: #A8E6CF;
+      line-height: 1.5;
+      pointer-events: none;
+      z-index: 9998;
+      box-shadow: 0 0 16px rgba(140,100,200,0.3);
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      word-break: break-word;
+    }
+    #speech-bubble.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    /* little triangle pointing down toward snail */
+    #speech-bubble::after {
+      content: '';
+      position: absolute;
+      bottom: -7px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-left: 7px solid transparent;
+      border-right: 7px solid transparent;
+      border-top: 7px solid #8B6FC0;
+    }
+    #speech-bubble::before {
+      content: '';
+      position: absolute;
+      bottom: -5px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-left: 6px solid transparent;
+      border-right: 6px solid transparent;
+      border-top: 6px solid #1A1726;
+      z-index: 1;
+    }
+  </style>
+</head>
+<body>
+<canvas id="snail-canvas"></canvas>
+<div id="hitbox"></div>
+<div id="speech-bubble"></div>
+
+<!-- Tamagotchi Stats Bar -->
+<div id="stats-bar">
+  <div class="stat">
+    <span class="stat-icon">🍓</span>
+    <div class="stat-bar-wrap"><div class="stat-fill" id="fill-hunger" style="width:80%"></div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">💜</span>
+    <div class="stat-bar-wrap"><div class="stat-fill" id="fill-happy" style="width:80%"></div></div>
+  </div>
+  <div class="stat">
+    <span class="stat-icon">⚡</span>
+    <div class="stat-bar-wrap"><div class="stat-fill" id="fill-energy" style="width:80%"></div></div>
+  </div>
+  <div class="stat-divider"></div>
+  <button class="pet-btn" id="btn-feed">🍓 feed</button>
+  <button class="pet-btn" id="btn-pet">✨ pet</button>
+</div>
+<script>
+const canvas = document.getElementById('snail-canvas')
+const ctx    = canvas.getContext('2d')
+const hitbox = document.getElementById('hitbox')
+canvas.width  = window.innerWidth
+canvas.height = window.innerHeight
+
+// ── Palette (Gary-style pastel pixel art) ───────────────────
+// 0  = transparent
+// 1  = #5A2878  dark purple outline
+// 2  = #B050A8  shell outer purple-pink
+// 3  = #E070C0  shell mid pink
+// 4  = #F5A0D0  shell light pink
+// 5  = #FAD0E8  shell pale / highlight
+// 6  = #F5E0B0  cream/beige accent
+// 7  = #38A898  teal body
+// 8  = #287868  dark teal shadow
+// 9  = #70C8C0  light teal
+// 10 = #F5EBC8  eye cream
+// 11 = #8040B0  eye cap purple
+const PAL = {
+  1:'#5A2878', 2:'#B050A8', 3:'#E070C0',
+  4:'#F5A0D0', 5:'#FAD0E8', 6:'#F5E0B0',
+  7:'#38A898', 8:'#287868', 9:'#70C8C0',
+  10:'#F5EBC8', 11:'#8040B0'
+}
+
+// ── Sprite: 22 cols × 16 rows, facing RIGHT ─────────────────
+//   Shell  : cols 0-12,  rows 2-13  (big circle)
+//   Body   : cols 10-17, rows 5-13  (teal, connects shell to head)
+//   Eye stalk L : cols 14-15, rows 0-5
+//   Eye stalk R : cols 18-19, rows 0-5
+//   Foot   : cols 3-17,  rows 14-15 (cream base)
+//
+//      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21
+const FRAMES = [
+// Frame 0
+[
+/* R0  */[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,11, 0, 0, 0,11, 0, 0, 0],
+/* R1  */[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,10,10, 1, 1,10,10, 1, 0],
+/* R2  */[0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 7, 7, 0, 0, 7, 7, 0, 0],
+/* R3  */[0, 0, 0, 0, 1, 2, 2, 2, 1, 0, 0, 0, 0, 0, 7, 7, 7, 7, 7, 0, 0, 0],
+/* R4  */[0, 0, 0, 1, 2, 3, 3, 3, 2, 1, 0, 0, 0, 0, 7, 7, 7, 7, 0, 0, 0, 0],
+/* R5  */[0, 0, 1, 2, 3, 4, 5, 4, 3, 2, 1, 0, 1, 7, 7, 7, 7, 0, 0, 0, 0, 0],
+/* R6  */[0, 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 7, 7, 7, 7,10, 7, 1, 0, 0, 0, 0],
+/* R7  */[1, 2, 3, 4, 5, 6, 5, 4, 3, 3, 7, 7, 9, 7, 7, 7, 1, 0, 0, 0, 0, 0],
+/* R8  */[1, 2, 2, 3, 1, 5, 5, 4, 3, 7, 7, 9, 9, 7, 8, 7, 1, 0, 0, 0, 0, 0],
+/* R9  */[1, 2, 2, 3, 4, 3, 4, 3, 7, 7, 9, 9, 7, 8, 8, 1, 0, 0, 0, 0, 0, 0],
+/* R10 */[0, 1, 2, 2, 3, 3, 3, 7, 7, 9, 9, 7, 8, 8, 1, 0, 0, 0, 0, 0, 0, 0],
+/* R11 */[0, 0, 1, 2, 2, 2, 7, 7, 8, 8, 7, 8, 8, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+/* R12 */[0, 0, 0, 1, 2, 7, 7, 8, 8, 8, 8, 8, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+/* R13 */[0, 0, 0, 0, 1, 7, 8, 8, 8, 8, 8, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+/* R14 */[0, 0, 0, 1,10,10,10,10,10,10,10,10,10,10,10,10, 1, 0, 0, 0, 0, 0],
+/* R15 */[0, 0, 1, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 1, 0, 0, 0, 0],
+],
+// Frame 1 — eye stalks wiggle slightly
+[
+/* R0  */[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,11, 0, 0, 0, 0, 0,11, 0, 0],
+/* R1  */[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,10,10, 1, 0, 1,10,10, 1, 0],
+/* R2  */[0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 7, 7, 0, 0, 0, 7, 7, 0, 0],
+/* R3  */[0, 0, 0, 0, 1, 2, 2, 2, 1, 0, 0, 0, 0, 7, 7, 7, 7, 7, 7, 0, 0, 0],
+/* R4  */[0, 0, 0, 1, 2, 3, 3, 3, 2, 1, 0, 0, 0, 0, 7, 7, 7, 7, 0, 0, 0, 0],
+/* R5  */[0, 0, 1, 2, 3, 4, 5, 4, 3, 2, 1, 0, 1, 7, 7, 7, 7, 0, 0, 0, 0, 0],
+/* R6  */[0, 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 7, 7, 7, 7,10, 7, 1, 0, 0, 0, 0],
+/* R7  */[1, 2, 3, 4, 5, 6, 5, 4, 3, 3, 7, 7, 9, 7, 7, 7, 1, 0, 0, 0, 0, 0],
+/* R8  */[1, 2, 2, 3, 1, 5, 5, 4, 3, 7, 7, 9, 9, 7, 8, 7, 1, 0, 0, 0, 0, 0],
+/* R9  */[1, 2, 2, 3, 4, 3, 4, 3, 7, 7, 9, 9, 7, 8, 8, 1, 0, 0, 0, 0, 0, 0],
+/* R10 */[0, 1, 2, 2, 3, 3, 3, 7, 7, 9, 9, 7, 8, 8, 1, 0, 0, 0, 0, 0, 0, 0],
+/* R11 */[0, 0, 1, 2, 2, 2, 7, 7, 8, 8, 7, 8, 8, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+/* R12 */[0, 0, 0, 1, 2, 7, 7, 8, 8, 8, 8, 8, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+/* R13 */[0, 0, 0, 0, 1, 7, 8, 8, 8, 8, 8, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+/* R14 */[0, 0, 0, 1,10,10,10,10,10,10,10,10,10,10,10,10, 1, 0, 0, 0, 0, 0],
+/* R15 */[0, 0, 1, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 1, 0, 0, 0, 0],
+]
+]
+
+const COLS = 22
+const ROWS = 16
+const PX   = 3   // ~66 × 48 px total
+
+// ── Skateboard pixel art (10 cols × 4 rows) ─────────────────
+// 0=transparent  A=board #C9A8D4(lavender)  B=board-dark #9B6FAB
+// C=wheel #5A2878(dark)  D=wheel-shine #E8D0F8  E=truck #7A6090
+const BOARD_PAL = { A:'#C9A8D4', B:'#9B6FAB', C:'#3D2A3D', D:'#EDE0F8', E:'#7A6090' }
+const BOARD = [
+//  0  1  2  3  4  5  6  7  8  9
+  [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],  // R0
+  [ 0,'A','A','A','A','A','A','A','A', 0],  // R1 board top
+  ['B','B','B','B','B','B','B','B','B','B'],  // R2 board side
+  [ 0,'C','D', 0, 0, 0, 0,'C','D', 0],  // R3 wheels
+]
+const BOARD_COLS = 10
+const BOARD_ROWS = 4
+const BPX = 4   // board pixel size
+
+let sprites = {}
+
+function buildSprites() {
+  const nW = COLS * PX
+  const nH = ROWS * PX
+  const DIRS = {
+    right: { angle: 0,          flipX: false, rot: false },
+    left:  { angle: 0,          flipX: true,  rot: false },
+    down:  { angle: Math.PI/2,  flipX: false, rot: true  },
+    up:    { angle: -Math.PI/2, flipX: false, rot: true  },
+  }
+
+  for (const [dir, d] of Object.entries(DIRS)) {
+    const cw = d.rot ? nH : nW
+    const ch = d.rot ? nW : nH
+
+    for (let f = 0; f < 2; f++) {
+      const sc = document.createElement('canvas')
+      sc.width  = cw
+      sc.height = ch
+      const c  = sc.getContext('2d')
+      c.imageSmoothingEnabled = false
+
+      c.save()
+      if (d.rot) {
+        c.translate(cw/2, ch/2)
+        c.rotate(d.angle)
+        c.translate(-nW/2, -nH/2)
+      } else if (d.flipX) {
+        c.translate(nW, 0)
+        c.scale(-1, 1)
+      }
+
+      FRAMES[f].forEach((row, r) => {
+        row.forEach((v, col) => {
+          if (!v) return
+          c.fillStyle = PAL[v]
+          c.fillRect(col*PX, r*PX, PX, PX)
+        })
+      })
+
+      c.restore()
+      sprites[`${dir}_${f}`] = { img: sc, w: cw, h: ch }
+    }
+  }
+
+  // Build board sprite (facing right + flipped left)
+  const bW = BOARD_COLS * BPX
+  const bH = BOARD_ROWS * BPX
+  ;['right','left'].forEach(dir => {
+    const sc = document.createElement('canvas')
+    sc.width = bW; sc.height = bH
+    const c = sc.getContext('2d')
+    c.imageSmoothingEnabled = false
+    c.save()
+    if (dir === 'left') { c.translate(bW, 0); c.scale(-1, 1) }
+    BOARD.forEach((row, r) => {
+      row.forEach((v, col) => {
+        if (!v) return
+        c.fillStyle = BOARD_PAL[v]
+        c.fillRect(col*BPX, r*BPX, BPX, BPX)
+      })
+    })
+    c.restore()
+    sprites[`board_${dir}`] = { img: sc, w: bW, h: bH }
+  })
+}
+
+// ── Edge movement (bottom only, ping-pong) ──────────────────
+const SW = window.innerWidth
+const SH = window.innerHeight
+const EDGES = [
+  { dir:'left',  x0:SW, y0:SH, x1:0,  y1:SH },
+  { dir:'right', x0:0,  y0:SH, x1:SW, y1:SH },
+]
+let state = { ei:0, progress:0, x:SW, y:SH, dir:'left', frame:0, frameTimer:0 }
+let config = { snailSpeed:1 }
+
+// ── Bounce & wind ────────────────────────────────────────────
+let bounceT   = 0   // time accumulator for bounce sine wave
+let windLines = []  // [{x,y,len,alpha,speed}]
+
+function spawnWind(snailX, snailDir) {
+  const count = 3 + Math.floor(Math.random() * 2)
+  for (let i = 0; i < count; i++) {
+    const behind = snailDir === 'right' ? -1 : 1
+    windLines.push({
+      x:     snailX + behind * (20 + Math.random() * 30),
+      y:     SH - 20 - Math.random() * 22,
+      len:   8 + Math.random() * 18,
+      alpha: 0.7 + Math.random() * 0.3,
+      speed: (2 + Math.random() * 3) * behind,
+      life:  1.0,
+    })
+  }
+  // cap at 20 lines
+  if (windLines.length > 20) windLines.splice(0, windLines.length - 20)
+}
+
+let windTimer = 0
+
+function tick(dt) {
+  const spd = config.snailSpeed * (config._speedMod || 1) * 0.000008 * Math.min(dt, 50)
+  state.progress += spd
+  if (state.progress >= 1) { state.progress = 0; state.ei = (state.ei+1) % EDGES.length }
+  const e  = EDGES[state.ei]
+  const p  = state.progress
+  state.x  = e.x0 + (e.x1-e.x0)*p
+  state.y  = e.y0 + (e.y1-e.y0)*p
+  state.dir = e.dir
+  state.frameTimer += dt
+  if (state.frameTimer > 600/Math.max(config.snailSpeed,0.5)) {
+    state.frameTimer = 0
+    state.frame = 1 - state.frame
+  }
+
+  bounceT += dt * 0.006  // bounce frequency
+
+  // spawn wind lines periodically
+  windTimer += dt
+  if (windTimer > 180) {
+    windTimer = 0
+    spawnWind(state.x, state.dir)
+  }
+
+  // update wind line positions & life
+  windLines.forEach(w => {
+    w.x    += w.speed * (dt / 16)
+    w.life -= 0.018
+  })
+  windLines = windLines.filter(w => w.life > 0)
+}
+
+function drawWind() {
+  windLines.forEach(w => {
+    const alpha = w.alpha * Math.max(0, w.life)
+    ctx.save()
+    ctx.globalAlpha = alpha
+    // pastel lavender/pink wind lines
+    const col = Math.random() > 0.5 ? '#D4A0E8' : '#F9C8D8'
+    ctx.strokeStyle = col
+    ctx.lineWidth   = 1.5
+    ctx.lineCap     = 'round'
+    ctx.beginPath()
+    ctx.moveTo(w.x, w.y)
+    ctx.lineTo(w.x + w.len * (w.speed > 0 ? 1 : -1), w.y + 1)
+    ctx.stroke()
+    // small curved tail
+    ctx.globalAlpha = alpha * 0.4
+    ctx.beginPath()
+    ctx.moveTo(w.x, w.y + 3)
+    ctx.lineTo(w.x + (w.len * 0.6) * (w.speed > 0 ? 1 : -1), w.y + 4)
+    ctx.stroke()
+    ctx.restore()
+  })
+}
+
+function drawSkateboard(dx, dy, dir) {
+  const board = sprites[`board_${dir}`]
+  if (!board) return
+  // center board under snail
+  const bx = dx + (COLS*PX)/2 - board.w/2
+  const by = dy + ROWS*PX - BPX   // sit right under feet
+  ctx.drawImage(board.img, bx, by)
+}
+
+function render() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  const spr = sprites[`${state.dir}_${state.frame}`]
+  if (!spr) return
+
+  const dx = Math.max(0, Math.min(SW - spr.w, state.x - spr.w/2))
+
+  // bounce: small vertical sine wave (±2px)
+  const bounceY = Math.sin(bounceT) * 2
+  const dy = SH - spr.h - BOARD_ROWS*BPX + BPX + bounceY
+
+  // 1. draw wind lines (behind snail)
+  drawWind()
+
+  // 2. draw skateboard
+  drawSkateboard(dx, SH - spr.h - BOARD_ROWS*BPX + BPX, state.dir)
+
+  // 3. draw snail on top (with bounce)
+  ctx.drawImage(spr.img, dx, dy)
+
+  hitbox.style.cssText = `left:${dx}px;top:${Math.round(dy)}px;width:${spr.w}px;height:${spr.h}px`
+
+  // bubble follows snail
+  if (bubble.classList.contains('visible')) {
+    const bw = bubble.offsetWidth || 160
+    let bx = dx + spr.w/2 - bw/2
+    bx = Math.max(8, Math.min(SW - bw - 8, bx))
+    bubble.style.left = bx + 'px'
+    bubble.style.top  = (dy - bubble.offsetHeight - 12) + 'px'
+  }
+}
+
+let lastTs = 0
+function loop(ts) {
+  const dt = ts - lastTs
+  lastTs = ts
+  tick(dt)
+  updatePetStats(dt)
+  render()
+  requestAnimationFrame(loop)
+}
+
+hitbox.addEventListener('mouseenter', () => window.snailAPI.setIgnoreMouse(false))
+hitbox.addEventListener('mouseleave', () => window.snailAPI.setIgnoreMouse(true))
+hitbox.addEventListener('click',      () => window.snailAPI.notifySnailClicked())
+
+// ── Tamagotchi Pet System ───────────────────────────────────
+const statsBar   = document.getElementById('stats-bar')
+const fillHunger = document.getElementById('fill-hunger')
+const fillHappy  = document.getElementById('fill-happy')
+const fillEnergy = document.getElementById('fill-energy')
+
+const pet = {
+  hunger: 80,   // 0=starving, 100=full
+  happy:  80,   // 0=sad, 100=happy
+  energy: 80,   // 0=exhausted, 100=energized
+}
+
+// stats drop over time (per second)
+const DRAIN = { hunger: 0.5, happy: 0.3, energy: 0.2 }
+
+let petDrainTimer = 0
+
+function updatePetStats(dt) {
+  petDrainTimer += dt
+  if (petDrainTimer < 1000) return
+  petDrainTimer = 0
+
+  pet.hunger = Math.max(0, pet.hunger - DRAIN.hunger)
+  pet.happy  = Math.max(0, pet.happy  - DRAIN.happy)
+  pet.energy = Math.max(0, pet.energy - DRAIN.energy)
+
+  fillHunger.style.width = pet.hunger + '%'
+  fillHappy.style.width  = pet.happy  + '%'
+  fillEnergy.style.width = pet.energy + '%'
+
+  // change bar colors based on level
+  fillHunger.style.background = pet.hunger < 25 ? '#FF8A8A' : '#F9C8D8'
+  fillHappy.style.background  = pet.happy  < 25 ? '#FF8A8A' : '#A8E6CF'
+  fillEnergy.style.background = pet.energy < 25 ? '#FF8A8A' : '#FFE4A0'
+
+  // slow down when tired
+  config._speedMod = pet.energy < 20 ? 0.3 : pet.energy < 50 ? 0.7 : 1.0
+
+  savePetStats()
+}
+
+function savePetStats() {
+  try { localStorage.setItem('snailPet', JSON.stringify(pet)) } catch(e) {}
+}
+
+function loadPetStats() {
+  try {
+    const d = JSON.parse(localStorage.getItem('snailPet') || '{}')
+    if (d.hunger !== undefined) { pet.hunger = d.hunger; pet.happy = d.happy; pet.energy = d.energy }
+  } catch(e) {}
+  fillHunger.style.width = pet.hunger + '%'
+  fillHappy.style.width  = pet.happy  + '%'
+  fillEnergy.style.width = pet.energy + '%'
+}
+
+// Show/hide stats bar on hover near bottom
+hitbox.addEventListener('mouseenter', () => {
+  statsBar.classList.add('visible')
+  window.snailAPI.setIgnoreMouse(false)
+})
+hitbox.addEventListener('mouseleave', () => {
+  window.snailAPI.setIgnoreMouse(true)
+  setTimeout(() => {
+    if (!statsBar.matches(':hover')) statsBar.classList.remove('visible')
+  }, 1200)
+})
+statsBar.addEventListener('mouseenter', () => statsBar.classList.add('visible'))
+statsBar.addEventListener('mouseleave', () => statsBar.classList.remove('visible'))
+
+// Feed button
+document.getElementById('btn-feed').addEventListener('click', (e) => {
+  e.stopPropagation()
+  pet.hunger = Math.min(100, pet.hunger + 30)
+  pet.energy = Math.min(100, pet.energy + 10)
+  fillHunger.style.width = pet.hunger + '%'
+  fillEnergy.style.width = pet.energy + '%'
+  savePetStats()
+  const msgs = ['Thanks, delicious! 🍓', 'Hmm, yummy! 😋', 'Just what I needed! 🌟', 'You\'re the best! 💜']
+  showBubble(msgs[Math.floor(Math.random() * msgs.length)])
+})
+
+// Pet/love button
+document.getElementById('btn-pet').addEventListener('click', (e) => {
+  e.stopPropagation()
+  pet.happy = Math.min(100, pet.happy + 25)
+  fillHappy.style.width = pet.happy + '%'
+  savePetStats()
+  const msgs = ['I\'m so happy! 🥰', 'Being loved feels nice... ✨', 'You\'re my favorite! 💜', 'Hehe, that tickles! 😄']
+  showBubble(msgs[Math.floor(Math.random() * msgs.length)])
+})
+
+// ── Speech Bubble ───────────────────────────────────────────
+const bubble = document.getElementById('speech-bubble')
+let bubbleTimer = null
+
+function showBubble(text) {
+  bubble.textContent = text
+  bubble.classList.add('visible')
+
+  // pozisyon: salyangozun üstüne
+  const spr = sprites[`${state.dir}_${state.frame}`]
+  if (spr) {
+    const dx = Math.max(0, Math.min(SW - spr.w, state.x - spr.w/2))
+    const dy = SH - spr.h
+    const bw = Math.min(200, text.length * 7 + 32)
+    let bx = dx + spr.w/2 - bw/2
+    bx = Math.max(8, Math.min(SW - bw - 8, bx))
+    bubble.style.left  = bx + 'px'
+    bubble.style.top   = (dy - 80) + 'px'
+    bubble.style.width = bw + 'px'
+  }
+
+  if (bubbleTimer) clearTimeout(bubbleTimer)
+  bubbleTimer = setTimeout(() => {
+    bubble.classList.remove('visible')
+  }, 5000)
+}
+
+// periodic LLM ping — different prompt based on mood
+function getMoodPrompt() {
+  if (pet.hunger < 25) return 'You are very hungry, ask the user for food! (1 sentence, English, use 🍓 emoji)'
+  if (pet.happy  < 25) return 'As a sad snail, tell the user how you feel (1 sentence, English, use 🥺 emoji)'
+  if (pet.energy < 25) return 'You are very tired, tell the user about it (1 sentence, English, use 😴 emoji)'
+  if (pet.happy  > 80) return 'As a very happy snail, say something cheerful to the user (1 sentence, English, with emoji)'
+  const prompts = [
+    'As a snail, say something short and fun to the user (1 sentence, English)',
+    'Motivate the user, keep it very short (1 sentence, English, with emoji)',
+    'As a curious snail, say something interesting (1 sentence, English)',
+  ]
+  return prompts[Math.floor(Math.random() * prompts.length)]
+}
+
+async function doPing() {
+  try {
+    const res = await window.snailAPI.sendMessage({
+      messages: [{ role: 'user', content: getMoodPrompt() }],
+      imageData: null
+    })
+    if (res && res.content) {
+      showBubble(res.content.slice(0, 100))
+    }
+  } catch(e) {}
+}
+
+function schedulePing() {
+  // 45-90 saniye arası rastgele
+  const delay = (45 + Math.random() * 45) * 1000
+  setTimeout(() => {
+    doPing()
+    schedulePing()
+  }, delay)
+}
+
+window.snailAPI.onInit((cfg) => {
+  config = cfg
+  loadPetStats()
+  buildSprites()
+  requestAnimationFrame(ts => { lastTs = ts; loop(ts) })
+  // ilk ping 15 saniye sonra
+  setTimeout(() => { doPing(); schedulePing() }, 15000)
+})
+</script>
+</body>
+</html>

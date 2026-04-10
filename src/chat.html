@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Mono:wght@400;700&display=swap');
+
+    :root {
+      --bg:         #0E0B16;
+      --surface:    #1A1726;
+      --surface2:   #231F30;
+      --border:     #3D2E5A;
+      --border-glow:#8B6FC0;
+      --accent:     #D4A0E8;  /* pastel lavender */
+      --accent2:    #F9C8D8;  /* pastel pink */
+      --accent3:    #A8E6CF;  /* pastel mint */
+      --accent4:    #FFE4A0;  /* pastel yellow */
+      --text:       #E8E0F0;
+      --text-dim:   #6B5A80;
+      --text-bright:#FFFFFF;
+      --user-color: #F9C8D8;
+      --ai-color:   #A8E6CF;
+      --shadow:     rgba(140, 100, 200, 0.15);
+      --glow:       rgba(212, 160, 232, 0.25);
+    }
+
+    * { margin:0; padding:0; box-sizing:border-box; }
+
+    html, body {
+      width: 420px; height: 620px;
+      background: transparent;
+      font-family: 'JetBrains Mono', 'Space Mono', monospace;
+      color: var(--text);
+      overflow: hidden;
+    }
+
+    /* ── Main Frame ─────────────────────────────── */
+    #app {
+      width: 100%; height: 100%;
+      background: var(--bg);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      box-shadow:
+        0 0 0 1px var(--border),
+        0 0 30px var(--glow),
+        inset 0 1px 0 rgba(255,255,255,0.04);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* scanline overlay */
+    #app::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.08) 2px,
+        rgba(0,0,0,0.08) 4px
+      );
+      pointer-events: none;
+      border-radius: 12px;
+      z-index: 999;
+    }
+
+    /* ── Header ─────────────────────────────────── */
+    #header {
+      background: var(--surface);
+      border-bottom: 1.5px dashed var(--border);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      -webkit-app-region: drag;
+      user-select: none;
+      position: relative;
+    }
+
+    #header-tag {
+      font-size: 9px;
+      font-weight: 700;
+      color: var(--bg);
+      background: var(--accent);
+      padding: 2px 6px;
+      border-radius: 3px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    #header-title {
+      flex: 1;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent);
+      text-shadow: 0 0 12px var(--glow);
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+    }
+
+    #header-ver {
+      font-size: 9px;
+      color: var(--text-dim);
+      font-weight: 400;
+      letter-spacing: 0;
+      text-transform: none;
+    }
+
+    .hdr-btn {
+      -webkit-app-region: no-drag;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      width: 24px; height: 24px;
+      cursor: pointer;
+      font-size: 11px;
+      color: var(--text-dim);
+      display: flex; align-items: center; justify-content: center;
+      transition: all 0.2s;
+    }
+    .hdr-btn:hover { color: var(--accent); border-color: var(--accent); box-shadow: 0 0 8px var(--glow); }
+
+    /* status bar under header */
+    #status-bar {
+      background: var(--surface2);
+      padding: 5px 14px;
+      font-size: 10px;
+      color: var(--text-dim);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px solid rgba(61,46,90,0.5);
+    }
+    .status-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--accent3);
+      box-shadow: 0 0 6px var(--accent3);
+    }
+    .status-dot.offline { background: #FF8A8A; box-shadow: 0 0 6px #FF8A8A; }
+
+    /* ── Views ──────────────────────────────────── */
+    .view { display:none; flex:1; flex-direction:column; overflow:hidden; }
+    .view.active { display:flex; }
+
+    /* ── Messages ───────────────────────────────── */
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      scroll-behavior: smooth;
+    }
+    #messages::-webkit-scrollbar { width: 3px; }
+    #messages::-webkit-scrollbar-track { background: transparent; }
+    #messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    /* dashed separator between messages */
+    .msg-sep {
+      border: none;
+      border-top: 1px dashed rgba(61,46,90,0.4);
+      margin: 4px 0;
+    }
+
+    /* message row */
+    .msg {
+      padding: 6px 0;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .msg-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 3px;
+    }
+
+    .msg-icon {
+      font-size: 12px;
+      width: 18px;
+      text-align: center;
+    }
+
+    .msg-name {
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: 0.5px;
+    }
+    .msg-name.user { color: var(--user-color); }
+    .msg-name.ai   { color: var(--ai-color); }
+
+    .msg-time {
+      font-size: 10px;
+      color: var(--text-dim);
+      margin-left: auto;
+    }
+
+    .msg-body {
+      padding-left: 22px;
+      color: var(--text);
+      word-break: break-word;
+      font-size: 12px;
+    }
+    .msg-body.user-body { color: var(--text-bright); }
+    .msg-body.ai-body   { color: #C8F0E0; }
+    .msg-body.error-body { color: #FF8A8A; }
+
+    .msg-body img.capture-thumb {
+      max-width: 180px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      margin-bottom: 4px;
+      display: block;
+    }
+
+    /* system messages (welcome, etc) */
+    .sys-msg {
+      text-align: center;
+      font-size: 10px;
+      color: var(--text-dim);
+      padding: 8px;
+      border: 1px dashed var(--border);
+      border-radius: 6px;
+      margin: 4px 0;
+    }
+
+    /* typing animation */
+    .typing-dots {
+      display: inline-flex; gap: 3px; padding-left: 24px; height: 20px; align-items: center;
+    }
+    .typing-dots span {
+      width: 5px; height: 5px; border-radius: 50%;
+      background: var(--accent3);
+      animation: blink 1.2s infinite;
+    }
+    .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes blink {
+      0%, 50%, 100% { opacity: 0.2; }
+      25% { opacity: 1; }
+    }
+
+    /* ── Capture Preview ────────────────────────── */
+    #capture-preview {
+      margin: 0 12px;
+      padding: 6px 10px;
+      background: var(--surface2);
+      border: 1px dashed var(--accent);
+      border-radius: 6px;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      font-size: 10px;
+      color: var(--text-dim);
+    }
+    #capture-preview.visible { display: flex; }
+    #capture-preview img { width: 40px; height: 30px; object-fit: cover; border-radius: 4px; border: 1px solid var(--border); }
+    #cp-remove { background:none; border:none; cursor:pointer; color:var(--text-dim); font-size:14px; }
+    #cp-remove:hover { color: #FF8A8A; }
+
+    /* ── Input Bar ──────────────────────────────── */
+    #input-bar {
+      padding: 10px 12px 12px;
+      border-top: 1.5px dashed var(--border);
+      display: flex;
+      gap: 8px;
+      align-items: flex-end;
+      background: var(--surface);
+    }
+
+    #input-prefix {
+      color: var(--accent);
+      font-size: 16px;
+      font-weight: 700;
+      padding-bottom: 7px;
+      text-shadow: 0 0 8px var(--glow);
+    }
+
+    #input-wrap {
+      flex: 1;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 10px;
+      display: flex;
+      align-items: flex-end;
+      gap: 6px;
+      transition: border-color 0.2s;
+    }
+    #input-wrap:focus-within { border-color: var(--accent); box-shadow: 0 0 10px var(--glow); }
+
+    #message-input {
+      flex: 1;
+      border: none; outline: none;
+      background: transparent;
+      font-family: inherit;
+      font-size: 12px;
+      color: var(--text-bright);
+      resize: none;
+      max-height: 72px;
+      line-height: 1.4;
+    }
+    #message-input::placeholder { color: var(--text-dim); }
+
+    .icon-btn {
+      background: none; border: none;
+      cursor: pointer; color: var(--text-dim);
+      font-size: 14px;
+      padding: 2px;
+      transition: color 0.2s;
+    }
+    .icon-btn:hover { color: var(--accent2); }
+
+    #send-btn {
+      background: var(--accent);
+      border: none; border-radius: 6px;
+      width: 34px; height: 34px;
+      cursor: pointer;
+      font-size: 14px;
+      display: flex; align-items: center; justify-content: center;
+      color: var(--bg);
+      font-weight: 700;
+      transition: all 0.15s;
+      flex-shrink: 0;
+      box-shadow: 0 0 12px var(--glow);
+    }
+    #send-btn:hover { background: var(--accent2); }
+    #send-btn:active { transform: scale(0.95); }
+    #send-btn:disabled { opacity: 0.3; cursor: default; box-shadow: none; }
+
+    /* ── Settings View ──────────────────────────── */
+    #settings-view {
+      padding: 14px;
+      overflow-y: auto;
+      gap: 12px;
+    }
+
+    .s-section {
+      background: var(--surface);
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .s-title {
+      padding: 8px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      background: var(--surface2);
+      border-bottom: 1px dashed var(--border);
+    }
+
+    .s-row {
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-top: 1px solid rgba(61,46,90,0.3);
+    }
+    .s-row:first-of-type { border-top: none; }
+
+    .s-label {
+      flex: 1;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+    }
+    .s-sub {
+      font-size: 9px;
+      color: var(--text-dim);
+      font-weight: 400;
+      margin-top: 2px;
+    }
+
+    .s-row select,
+    .s-row input[type="text"],
+    .s-row input[type="password"] {
+      font-family: inherit;
+      font-size: 11px;
+      color: var(--text-bright);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 5px 8px;
+      background: var(--bg);
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .s-row select:focus,
+    .s-row input:focus { border-color: var(--accent); }
+    .s-row select { cursor: pointer; }
+    .s-row input[type="text"],
+    .s-row input[type="password"] { width: 150px; }
+    .s-row input[type="range"] { width: 100px; accent-color: var(--accent); }
+
+    .save-btn {
+      margin-top: 6px;
+      width: 100%;
+      padding: 10px;
+      background: var(--accent);
+      border: none; border-radius: 6px;
+      color: var(--bg); font-family: inherit;
+      font-size: 12px; font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 0 12px var(--glow);
+      transition: all 0.2s;
+    }
+    .save-btn:hover { background: var(--accent2); }
+  </style>
+</head>
+<body>
+<div id="app">
+  <!-- Header -->
+  <div id="header">
+    <span id="header-tag">v0.1</span>
+    <div id="header-title">
+      SnailBuddy
+      <span id="header-ver">terminal</span>
+    </div>
+    <button class="hdr-btn" id="settings-btn" title="Settings">⚙</button>
+    <button class="hdr-btn" id="close-btn" title="Close">✕</button>
+  </div>
+
+  <!-- Status Bar -->
+  <div id="status-bar">
+    <div class="status-dot" id="status-dot"></div>
+    <span id="header-subtitle">connecting...</span>
+  </div>
+
+  <!-- Chat View -->
+  <div class="view active" id="chat-view">
+    <div id="messages">
+      <div class="sys-msg">── Welcome to SnailBuddy! ──</div>
+      <div class="msg">
+        <div class="msg-header">
+          <span class="msg-icon">🐌</span>
+          <span class="msg-name ai">snailbuddy</span>
+          <span class="msg-time" id="welcome-time"></span>
+        </div>
+        <div class="msg-body ai-body">Hey there! How can I help you? Use 📷 to capture a screen region.</div>
+      </div>
+    </div>
+
+    <div id="capture-preview">
+      <img id="capture-thumb" src="" alt="">
+      <span style="flex:1">screenshot attached</span>
+      <button id="cp-remove">×</button>
+    </div>
+
+    <div id="input-bar">
+      <span id="input-prefix">&gt;</span>
+      <div id="input-wrap">
+        <textarea id="message-input" placeholder="ask me anything..." rows="1"></textarea>
+        <button class="icon-btn" id="capture-btn" title="Ekran bölgesi seç">📷</button>
+      </div>
+      <button id="send-btn">▶</button>
+    </div>
+  </div>
+
+  <!-- Settings View -->
+  <div class="view" id="settings-view">
+    <div class="s-section">
+      <div class="s-title">// llm provider</div>
+      <div class="s-row">
+        <div class="s-label">Provider</div>
+        <select id="s-provider">
+          <option value="ollama">🏠 Ollama (Local)</option>
+          <option value="anthropic">☁️ Anthropic API</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="s-section" id="ollama-settings">
+      <div class="s-title">// ollama</div>
+      <div class="s-row">
+        <div class="s-label">URL<div class="s-sub">server address</div></div>
+        <input type="text" id="s-ollama-url" placeholder="http://localhost:11434">
+      </div>
+      <div class="s-row">
+        <div class="s-label">Model<div class="s-sub">llama3.2, mistral...</div></div>
+        <input type="text" id="s-ollama-model" placeholder="llama3.2">
+      </div>
+    </div>
+
+    <div class="s-section" id="anthropic-settings" style="display:none">
+      <div class="s-title">// anthropic api</div>
+      <div class="s-row">
+        <div class="s-label">API Key<div class="s-sub">sk-ant-...</div></div>
+        <input type="password" id="s-api-key" placeholder="sk-ant-...">
+      </div>
+      <div class="s-row">
+        <div class="s-label">Model</div>
+        <select id="s-anthropic-model">
+          <option value="claude-haiku-4-5-20251001">Haiku 4.5</option>
+          <option value="claude-sonnet-4-6">Sonnet 4.6</option>
+          <option value="claude-opus-4-6">Opus 4.6</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="s-section">
+      <div class="s-title">// snail</div>
+      <div class="s-row">
+        <div class="s-label">Speed</div>
+        <input type="range" id="s-speed" min="0.5" max="3" step="0.5">
+      </div>
+    </div>
+
+    <button class="save-btn" id="save-settings-btn">[ save ]</button>
+  </div>
+</div>
+
+<script>
+  // Set welcome time
+  document.getElementById('welcome-time').textContent = new Date().toLocaleTimeString('tr-TR', {hour:'2-digit',minute:'2-digit'})
+
+  let config = {}, messages = [], pendingImage = null, isTyping = false
+
+  const messagesEl = document.getElementById('messages')
+  const input      = document.getElementById('message-input')
+  const sendBtn    = document.getElementById('send-btn')
+  const capPreview = document.getElementById('capture-preview')
+  const capThumb   = document.getElementById('capture-thumb')
+  const statusDot  = document.getElementById('status-dot')
+
+  function timeStr() {
+    return new Date().toLocaleTimeString('tr-TR', {hour:'2-digit', minute:'2-digit'})
+  }
+
+  // Auto-resize textarea
+  input.addEventListener('input', () => {
+    input.style.height = 'auto'
+    input.style.height = Math.min(input.scrollHeight, 72) + 'px'
+  })
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage() }
+  })
+  sendBtn.addEventListener('click', sendMessage)
+
+  // Capture
+  document.getElementById('capture-btn').addEventListener('click', () => window.snailAPI.startCapture())
+  document.getElementById('cp-remove').addEventListener('click', () => {
+    pendingImage = null; capPreview.classList.remove('visible')
+  })
+  window.snailAPI.onCapturedImage(data => {
+    pendingImage = data; capThumb.src = data; capPreview.classList.add('visible')
+  })
+
+  // Settings
+  document.getElementById('settings-btn').addEventListener('click', toggleSettings)
+  document.getElementById('close-btn').addEventListener('click', () => window.close())
+  window.snailAPI.onOpenSettings(() => showSettings())
+
+  document.getElementById('s-provider').addEventListener('change', e => {
+    document.getElementById('ollama-settings').style.display = e.target.value === 'ollama' ? '' : 'none'
+    document.getElementById('anthropic-settings').style.display = e.target.value === 'anthropic' ? '' : 'none'
+  })
+
+  document.getElementById('save-settings-btn').addEventListener('click', async () => {
+    config.llmProvider     = document.getElementById('s-provider').value
+    config.ollamaUrl       = document.getElementById('s-ollama-url').value
+    config.ollamaModel     = document.getElementById('s-ollama-model').value
+    config.anthropicApiKey  = document.getElementById('s-api-key').value
+    config.anthropicModel   = document.getElementById('s-anthropic-model').value
+    config.snailSpeed       = parseFloat(document.getElementById('s-speed').value)
+    await window.snailAPI.saveConfig(config)
+    updateStatus()
+    showChat()
+  })
+
+  function toggleSettings() {
+    document.getElementById('settings-view').classList.contains('active') ? showChat() : showSettings()
+  }
+
+  function showSettings() {
+    document.getElementById('chat-view').classList.remove('active')
+    document.getElementById('settings-view').classList.add('active')
+    document.getElementById('s-provider').value = config.llmProvider || 'ollama'
+    document.getElementById('s-ollama-url').value = config.ollamaUrl || 'http://localhost:11434'
+    document.getElementById('s-ollama-model').value = config.ollamaModel || 'llama3.2'
+    document.getElementById('s-api-key').value = config.anthropicApiKey || ''
+    document.getElementById('s-anthropic-model').value = config.anthropicModel || 'claude-haiku-4-5-20251001'
+    document.getElementById('s-speed').value = config.snailSpeed || 1
+    document.getElementById('s-provider').dispatchEvent(new Event('change'))
+  }
+
+  function showChat() {
+    document.getElementById('settings-view').classList.remove('active')
+    document.getElementById('chat-view').classList.add('active')
+  }
+
+  function updateStatus() {
+    const isAnth = config.llmProvider === 'anthropic'
+    const label = isAnth ? `anthropic // ${config.anthropicModel || '?'}` : `ollama // ${config.ollamaModel || '?'}`
+    document.getElementById('header-subtitle').textContent = label
+    statusDot.className = 'status-dot'  // green by default
+  }
+
+  // ── Chat ──────────────────────────────────────
+  function addMessage(role, content, imageData) {
+    // separator
+    if (messagesEl.children.length > 1) {
+      messagesEl.appendChild(Object.assign(document.createElement('hr'), { className: 'msg-sep' }))
+    }
+
+    const wrap = document.createElement('div')
+    wrap.className = 'msg'
+
+    const header = document.createElement('div')
+    header.className = 'msg-header'
+
+    const icon = document.createElement('span')
+    icon.className = 'msg-icon'
+    icon.textContent = role === 'user' ? '▸' : '🐌'
+
+    const name = document.createElement('span')
+    name.className = `msg-name ${role === 'user' ? 'user' : 'ai'}`
+    name.textContent = role === 'user' ? 'you' : 'snailbuddy'
+
+    const time = document.createElement('span')
+    time.className = 'msg-time'
+    time.textContent = timeStr()
+
+    header.append(icon, name, time)
+    wrap.appendChild(header)
+
+    const body = document.createElement('div')
+    const bodyClass = role === 'user' ? 'user-body' : role === 'error' ? 'error-body' : 'ai-body'
+    body.className = `msg-body ${bodyClass}`
+
+    if (imageData) {
+      const img = document.createElement('img')
+      img.src = imageData; img.className = 'capture-thumb'
+      body.appendChild(img)
+    }
+    body.appendChild(document.createTextNode(content))
+    wrap.appendChild(body)
+    messagesEl.appendChild(wrap)
+    messagesEl.scrollTop = messagesEl.scrollHeight
+    return body
+  }
+
+  function addTyping() {
+    const wrap = document.createElement('div')
+    wrap.className = 'msg'
+    wrap.id = 'typing-msg'
+    const header = document.createElement('div')
+    header.className = 'msg-header'
+    header.innerHTML = '<span class="msg-icon">🐌</span><span class="msg-name ai">snailbuddy</span>'
+    wrap.appendChild(header)
+    const dots = document.createElement('div')
+    dots.className = 'typing-dots'
+    dots.innerHTML = '<span></span><span></span><span></span>'
+    wrap.appendChild(dots)
+    messagesEl.appendChild(wrap)
+    messagesEl.scrollTop = messagesEl.scrollHeight
+    return wrap
+  }
+
+  async function sendMessage() {
+    const text = input.value.trim()
+    if (!text || isTyping) return
+
+    const img = pendingImage
+    addMessage('user', text, img)
+    messages.push({ role: 'user', content: text })
+
+    input.value = ''; input.style.height = 'auto'
+    pendingImage = null; capPreview.classList.remove('visible')
+
+    isTyping = true; sendBtn.disabled = true
+    const typingEl = addTyping()
+
+    const res = await window.snailAPI.sendMessage({ messages, imageData: img })
+    typingEl.remove()
+    isTyping = false; sendBtn.disabled = false
+
+    if (res.error) {
+      addMessage('error', `error: ${res.error}`)
+    } else {
+      addMessage('assistant', res.content)
+      messages.push({ role: 'assistant', content: res.content })
+    }
+  }
+
+  // ── Init ──────────────────────────────────────
+  window.snailAPI.onInit(cfg => { config = cfg; updateStatus() })
+  window.snailAPI.getConfig().then(cfg => { if (!config.llmProvider) { config = cfg; updateStatus() }})
+</script>
+</body>
+</html>

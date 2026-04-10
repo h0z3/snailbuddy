@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 100vw; height: 100vh;
+      overflow: hidden;
+      background: rgba(0, 0, 0, 0.35);
+      cursor: crosshair;
+      user-select: none;
+    }
+
+    #hint {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(255, 248, 240, 0.92);
+      color: #5C4A6B;
+      font-family: 'Nunito', sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      padding: 12px 24px;
+      border-radius: 14px;
+      pointer-events: none;
+      border: 2px solid #C9A8D4;
+      letter-spacing: 0.2px;
+    }
+
+    #hint small {
+      display: block;
+      font-weight: 400;
+      font-size: 12px;
+      color: #A89AB8;
+      margin-top: 2px;
+      text-align: center;
+    }
+
+    #selection {
+      position: fixed;
+      border: 2px solid #C9A8D4;
+      background: rgba(201, 168, 212, 0.15);
+      display: none;
+      pointer-events: none;
+    }
+
+    #selection-size {
+      position: fixed;
+      background: #C9A8D4;
+      color: white;
+      font-family: monospace;
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      pointer-events: none;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="hint">
+    📷 Bir bölge seç
+    <small>Sürükle • ESC ile iptal</small>
+  </div>
+  <div id="selection"></div>
+  <div id="selection-size"></div>
+
+  <script>
+    const sel = document.getElementById('selection')
+    const sizeLabel = document.getElementById('selection-size')
+    const hint = document.getElementById('hint')
+
+    let startX, startY, dragging = false
+
+    document.addEventListener('mousedown', (e) => {
+      startX = e.clientX
+      startY = e.clientY
+      dragging = true
+      hint.style.display = 'none'
+      sel.style.display = 'block'
+      sizeLabel.style.display = 'block'
+      updateSelection(e.clientX, e.clientY)
+    })
+
+    document.addEventListener('mousemove', (e) => {
+      if (!dragging) return
+      updateSelection(e.clientX, e.clientY)
+    })
+
+    document.addEventListener('mouseup', (e) => {
+      if (!dragging) return
+      dragging = false
+
+      const x = Math.min(startX, e.clientX)
+      const y = Math.min(startY, e.clientY)
+      const w = Math.abs(e.clientX - startX)
+      const h = Math.abs(e.clientY - startY)
+
+      if (w < 10 || h < 10) {
+        window.snailAPI.cancelCapture()
+        return
+      }
+
+      window.snailAPI.captureRegion({ x, y, width: w, height: h })
+    })
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') window.snailAPI.cancelCapture()
+    })
+
+    function updateSelection(cx, cy) {
+      const x = Math.min(startX, cx)
+      const y = Math.min(startY, cy)
+      const w = Math.abs(cx - startX)
+      const h = Math.abs(cy - startY)
+
+      sel.style.left = x + 'px'
+      sel.style.top = y + 'px'
+      sel.style.width = w + 'px'
+      sel.style.height = h + 'px'
+
+      sizeLabel.style.left = (x + w + 6) + 'px'
+      sizeLabel.style.top = (y + h + 6) + 'px'
+      sizeLabel.textContent = `${w} × ${h}`
+    }
+  </script>
+</body>
+</html>
